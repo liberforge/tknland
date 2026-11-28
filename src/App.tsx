@@ -460,7 +460,6 @@ export default function App() {
           }}
           onRevealSeed={handleRevealSeed}
           onBackupCompleted={handleBackupCompleted}
-          canRestoreSeed={homeBalance != null && Number(homeBalance) === 0}
         />
       ) : null}
 

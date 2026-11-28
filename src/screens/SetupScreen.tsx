@@ -32,7 +32,7 @@ export function SetupScreen({
             ? "Modo mock activo: se preparará una billetera local sin biometría."
             : chooseAccount
               ? "Crea una billetera nueva. Si ya tienes una en este dispositivo, ábrela."
-              : "Toca el botón. Si este dispositivo ya tiene una billetera, la abrimos con la biometría. Si no, creamos una."}
+              : "Continuar abre la billetera de este dispositivo. Crear nueva cuenta empieza una vacía; desde el menú puedes traer tus 12 palabras."}
         </p>
       </div>
 
@@ -62,14 +62,24 @@ export function SetupScreen({
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onContinue}
-            className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? "Un momento…" : "Continuar"}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onContinue}
+              className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {busy ? "Un momento…" : "Continuar"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onCreate}
+              className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {busy ? "Un momento…" : "Crear nueva cuenta"}
+            </button>
+          </>
         )}
       </div>
     </section>

@@ -6,7 +6,14 @@ import { BackupFlow } from "./BackupFlow";
 import { HighlightedAddress } from "./DestinationAccount";
 import { getPublicClient } from "@/lib/evm/client";
 import { estimateNetworkCredit } from "@/lib/evm/gas-virality";
-import { withDeviceVaultSeed, replaceDeviceVaultMnemonic } from "@/lib/vault/ceremony";
+import { getPenmtBalance } from "@/lib/evm/penmt";
+import { validateMnemonic } from "@scure/bip39";
+import { wordlist } from "@scure/bip39/wordlists/english.js";
+import {
+  normalizeMnemonic,
+  replaceDeviceVaultMnemonic,
+  withDeviceVaultSeed,
+} from "@/lib/vault/ceremony";
 import {
   ensurePrimaryEvmAccount,
   getPrimaryAddress,
@@ -31,8 +38,6 @@ type MenuSheetProps = {
   onVaultUpdated?: (vault: DeviceVaultRecord) => void;
   onRevealSeed: () => Promise<string>;
   onBackupCompleted?: () => Promise<void>;
-  /** True only when the shown PENMT balance is zero. */
-  canRestoreSeed?: boolean;
 };
 
 type MenuView = "menu" | "about" | "backup" | "network" | "restore" | "simulate" | "activity";
@@ -61,7 +66,6 @@ export function MenuSheet({
   onVaultUpdated,
   onRevealSeed,
   onBackupCompleted,
-  canRestoreSeed = false,
 }: MenuSheetProps) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
@@ -194,9 +198,31 @@ export function MenuSheet({
   }
 
   async function handleRestoreSeed() {
+    const mnemonic = normalizeMnemonic(restorePhrase);
+    if (!mnemonic) {
+      setRestoreError("Escribe las 12 palabras, en orden.");
+      return;
+    }
+    if (!validateMnemonic(mnemonic, wordlist)) {
+      setRestoreError(
+        "La frase secreta no es válida. Revisa las palabras y el orden.",
+      );
+      return;
+    }
+
     setRestoreBusy(true);
     setRestoreError(null);
     try {
+      const address = getSimulatedAddress() ?? getPrimaryAddress(vault);
+      const balance = address
+        ? (await getPenmtBalance(address)).formatted
+        : "0.00";
+      if (Number(balance) !== 0) {
+        setRestoreError(
+          "Esta billetera tiene saldo. Restaurar reemplazaría esos fondos.",
+        );
+        return;
+      }
       const updated = await replaceDeviceVaultMnemonic(vault, restorePhrase);
       setRestorePhrase("");
       setResolvedAddress(getPrimaryAddress(updated));
@@ -296,17 +322,15 @@ export function MenuSheet({
                 }
                 onClick={() => setView("backup")}
               />
-              {canRestoreSeed ? (
-                <MenuItem
-                  icon="safe"
-                  label="Restaurar desde una Copia de Seguridad"
-                  hint="Reemplaza esta billetera vacía"
-                  onClick={() => {
-                    setRestoreError(null);
-                    setView("restore");
-                  }}
-                />
-              ) : null}
+              <MenuItem
+                icon="safe"
+                label="Restaurar desde una Copia de Seguridad"
+                hint="Pasa esta billetera vacía a tus 12 palabras"
+                onClick={() => {
+                  setRestoreError(null);
+                  setView("restore");
+                }}
+              />
               <MenuItem
                 icon="gas"
                 label="Recarga de Red"
@@ -585,7 +609,7 @@ export function MenuSheet({
                   setRestoreError(null);
                 }}
                 disabled={restoreBusy}
-                rows={5}
+                rows={2}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -599,7 +623,7 @@ export function MenuSheet({
               ) : null}
               <button
                 type="button"
-                disabled={restoreBusy || restorePhrase.trim().length === 0}
+                disabled={restoreBusy}
                 onClick={() => void handleRestoreSeed()}
                 className="min-h-14 w-full rounded-2xl bg-accent px-5 font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
               >
