@@ -51,7 +51,11 @@ function errorUrl(): string {
   return "/api/client-error";
 }
 
-function recordClientError(step: string, error: unknown): { message: string; code: string } {
+function appCommit(): string {
+  return typeof __APP_COMMIT__ === "string" && __APP_COMMIT__ ? __APP_COMMIT__ : "unknown";
+}
+
+function recordClientError(step: string, error: unknown): { message: string; code: string; version: string } {
   const name = error instanceof Error && error.name ? error.name : "Error";
   const raw =
     error instanceof Error
@@ -63,6 +67,7 @@ function recordClientError(step: string, error: unknown): { message: string; cod
   const method = error instanceof RequestError ? error.method : undefined;
   const path = error instanceof RequestError ? error.path : undefined;
   const code = newCode();
+  const version = appCommit();
   const online = typeof navigator !== "undefined" ? navigator.onLine : true;
 
   void fetch(errorUrl(), {
@@ -77,12 +82,13 @@ function recordClientError(step: string, error: unknown): { message: string; cod
       method,
       path,
       online,
+      version,
     }),
   }).catch(() => {
     // A failed report must not replace the error the person is already seeing.
   });
 
-  return { message, code };
+  return { message, code, version };
 }
 
 /**
@@ -99,6 +105,6 @@ export function reportClientError(step: string, error: unknown): void {
  * the request method and path when the failure was a request.
  */
 export function clientError(step: string, error: unknown): string {
-  const { message, code } = recordClientError(step, error);
-  return `${message} · ${code}`;
+  const { message, code, version } = recordClientError(step, error);
+  return `${message} · ${code} · ${version}`;
 }

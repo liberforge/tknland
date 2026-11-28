@@ -6,6 +6,8 @@ export type ClientErrorRecord = {
   method?: string;
   path?: string;
   online: boolean;
+  /** Short git commit shown next to the error. */
+  version?: string;
 };
 
 const STEP = /^[a-z0-9._-]{1,64}$/;
@@ -13,6 +15,7 @@ const CODE = /^[a-z0-9]{6}$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const METHOD = /^(GET|POST|PUT|DELETE)$/;
 const PATH = /^\/[A-Za-z0-9/_\-.]{0,120}$/;
+const VERSION = /^[A-Za-z0-9._-]{1,16}$/;
 
 function redact(text: string): string {
   return text
@@ -56,6 +59,10 @@ export function acceptClientError(
       : undefined;
   const path =
     typeof raw.path === "string" && PATH.test(raw.path) ? raw.path : undefined;
+  const version =
+    typeof raw.version === "string" && VERSION.test(raw.version)
+      ? raw.version
+      : undefined;
 
   return {
     ok: true,
@@ -67,6 +74,7 @@ export function acceptClientError(
       method,
       path,
       online: raw.online,
+      version,
     },
   };
 }
@@ -83,6 +91,7 @@ export function logClientError(record: ClientErrorRecord): void {
       method: record.method ?? null,
       path: record.path ?? null,
       online: record.online,
+      version: record.version ?? null,
     }),
   );
 }
