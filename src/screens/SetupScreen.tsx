@@ -32,7 +32,7 @@ export function SetupScreen({
             ? "Modo mock activo: se preparará una billetera local sin biometría."
             : chooseAccount
               ? "Crea una billetera nueva. Si ya tienes una en este dispositivo, ábrela."
-              : "Continuar abre la billetera de este dispositivo. Crear nueva cuenta empieza una vacía; desde el menú puedes traer tus 12 palabras."}
+              : "Crear nueva billetera empieza una vacía. Si tienes tus 12 palabras puedes recuperar tu cuenta. Abrir billetera existente abre la de este dispositivo."}
         </p>
       </div>
 
@@ -50,7 +50,7 @@ export function SetupScreen({
               onClick={onCreate}
               className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
             >
-              {busy ? "Un momento…" : "Crear nueva cuenta"}
+              {busy ? "Un momento…" : "Crear nueva billetera"}
             </button>
             <button
               type="button"
@@ -66,18 +66,18 @@ export function SetupScreen({
             <button
               type="button"
               disabled={busy}
-              onClick={onContinue}
+              onClick={onCreate}
               className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
             >
-              {busy ? "Un momento…" : "Continuar"}
+              {busy ? "Un momento…" : "Crear nueva billetera"}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={onCreate}
+              onClick={onContinue}
               className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
             >
-              {busy ? "Un momento…" : "Crear nueva cuenta"}
+              {busy ? "Un momento…" : "Abrir billetera existente"}
             </button>
           </>
         )}
