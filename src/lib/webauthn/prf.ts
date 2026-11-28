@@ -137,6 +137,7 @@ function credentialJson(credential: PublicKeyCredential): Record<string, unknown
 async function createPlatformCredential(
   prfSalt: Uint8Array,
   challenge: Uint8Array,
+  options?: { prf?: boolean; hints?: boolean },
 ): Promise<PublicKeyCredential> {
   const userId = crypto.getRandomValues(new Uint8Array(16));
   const accountName = passkeyAccountName();
@@ -160,13 +161,17 @@ async function createPlatformCredential(
     },
     timeout: 90_000,
     attestation: "none",
-    extensions: {
-      prf: { eval: { first: prfSalt } },
-    } as AuthenticationExtensionsClientInputs,
   };
-  (
-    publicKey as PublicKeyCredentialCreationOptions & { hints?: string[] }
-  ).hints = ["client-device"];
+  if (options?.prf !== false) {
+    publicKey.extensions = {
+      prf: { eval: { first: prfSalt } },
+    } as AuthenticationExtensionsClientInputs;
+  }
+  if (options?.hints !== false) {
+    (
+      publicKey as PublicKeyCredentialCreationOptions & { hints?: string[] }
+    ).hints = ["client-device"];
+  }
   const credential = (await navigator.credentials.create({
     publicKey,
   })) as PublicKeyCredential | null;
@@ -190,19 +195,36 @@ export async function createPasskeyWithPrf(
   }
 
   let credential: PublicKeyCredential;
+  let requestedPrf = true;
   try {
     credential = await createPlatformCredential(prfSalt, challenge);
   } catch (err) {
     if (err instanceof WebAuthnCancelled || isWebAuthnCancel(err)) {
       throw new WebAuthnCancelled();
     }
-    throw new Error(webAuthnCreateHint(err));
+    // Android Credential Manager rejects some create requests that ask for
+    // PRF up front. Create the passkey first, then read PRF with an assert.
+    if (!isCredentialManagerError(err)) {
+      throw new Error(webAuthnCreateHint(err));
+    }
+    requestedPrf = false;
+    try {
+      credential = await createPlatformCredential(prfSalt, challenge, {
+        prf: false,
+        hints: false,
+      });
+    } catch (retryErr) {
+      if (retryErr instanceof WebAuthnCancelled || isWebAuthnCancel(retryErr)) {
+        throw new WebAuthnCancelled();
+      }
+      throw new Error(webAuthnCreateHint(retryErr));
+    }
   }
 
   const ext = credential.getClientExtensionResults() as {
     prf?: PrfExtensionOutputs;
   };
-  if (ext.prf?.enabled === false) {
+  if (requestedPrf && ext.prf?.enabled === false) {
     throw new Error("Este dispositivo no admite claves de acceso con PRF");
   }
 
@@ -255,6 +277,10 @@ type PasskeyGetOptions = {
   challenge?: Uint8Array;
   /** Fail at once, with no sheet, when this device has no passkey. */
   immediate?: boolean;
+  /** Android Credential Manager can reject `hints` together with PRF. */
+  hints?: boolean;
+  /** Ask for PRF only via `evalByCredential`. */
+  prfByCredential?: boolean;
 };
 
 async function getPlatformAssertion(
@@ -268,17 +294,25 @@ async function getPlatformAssertion(
     timeout: 90_000,
   };
   if (opts.prfSalt) {
+    const byCredential =
+      opts.prfByCredential === true && opts.credentialId
+        ? {
+            [bytesToBase64Url(opts.credentialId)]: { first: opts.prfSalt },
+          }
+        : undefined;
     publicKey.extensions = {
-      prf: {
-        eval: { first: opts.prfSalt },
-        ...(opts.credentialId
-          ? {
-              evalByCredential: {
-                [bytesToBase64Url(opts.credentialId)]: { first: opts.prfSalt },
-              },
-            }
-          : {}),
-      },
+      prf: byCredential
+        ? { evalByCredential: byCredential }
+        : {
+            eval: { first: opts.prfSalt },
+            ...(opts.credentialId
+              ? {
+                  evalByCredential: {
+                    [bytesToBase64Url(opts.credentialId)]: { first: opts.prfSalt },
+                  },
+                }
+              : {}),
+          },
     } as AuthenticationExtensionsClientInputs;
   }
   if (opts.credentialId) {
@@ -289,7 +323,7 @@ async function getPlatformAssertion(
         transports: ["internal"],
       },
     ];
-  } else {
+  } else if (opts.hints !== false) {
     (
       publicKey as PublicKeyCredentialRequestOptions & { hints?: string[] }
     ).hints = ["client-device"];
@@ -331,7 +365,7 @@ function assertionFromPrf(
 async function assertDiscoveredPasskey(prfSalt: Uint8Array): Promise<PrfAssertion> {
   let discovered: PublicKeyCredential;
   try {
-    discovered = await getPlatformAssertion({});
+    discovered = await getPlatformAssertion({ hints: false });
   } catch (err) {
     throw cancelledFollowUp(err);
   }
@@ -360,6 +394,8 @@ export async function assertPasskeyWithPrf(opts: {
   challenge?: Uint8Array;
   /** Fail at once, with no sheet, when this device has no passkey. */
   immediate?: boolean;
+  hints?: boolean;
+  prfByCredential?: boolean;
 }): Promise<PrfAssertion> {
   if (isMockBiometrics()) {
     return {
@@ -374,8 +410,24 @@ export async function assertPasskeyWithPrf(opts: {
     assertion = await getPlatformAssertion(opts);
   } catch (err) {
     if (err instanceof WebAuthnCancelled) throw err;
-    if (!opts.credentialId && isCredentialManagerError(err)) {
-      return assertDiscoveredPasskey(opts.prfSalt);
+    if (!isCredentialManagerError(err)) throw err;
+    // The silent lookup sends hints and PRF together. Android often rejects
+    // that shape, then accepts a visible request or one without hints.
+    if (!opts.credentialId && (opts.immediate || opts.hints !== false)) {
+      return assertPasskeyWithPrf({
+        prfSalt: opts.prfSalt,
+        challenge: opts.challenge,
+        hints: false,
+      });
+    }
+    if (!opts.credentialId) return assertDiscoveredPasskey(opts.prfSalt);
+    if (!opts.prfByCredential) {
+      return assertPasskeyWithPrf({
+        credentialId: opts.credentialId,
+        prfSalt: opts.prfSalt,
+        challenge: opts.challenge,
+        prfByCredential: true,
+      });
     }
     throw err;
   }
