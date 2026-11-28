@@ -149,10 +149,25 @@ function credentialJson(credential: PublicKeyCredential): Record<string, unknown
 async function createPlatformCredential(
   prfSalt: Uint8Array,
   challenge: Uint8Array,
-  options?: { prf?: boolean; hints?: boolean },
+  options?: {
+    /** `"enable"` turns PRF on without evaluating it during create. */
+    prf?: "eval" | "enable" | false;
+    hints?: boolean;
+    /** When false, the person can pick the authenticator, as on webauthn.io. */
+    platform?: boolean;
+    userVerification?: UserVerificationRequirement;
+  },
 ): Promise<PublicKeyCredential> {
   const userId = crypto.getRandomValues(new Uint8Array(16));
   const accountName = passkeyAccountName();
+  const authenticatorSelection: AuthenticatorSelectionCriteria = {
+    residentKey: "required",
+    requireResidentKey: true,
+    userVerification: options?.userVerification ?? "preferred",
+  };
+  if (options?.platform !== false) {
+    authenticatorSelection.authenticatorAttachment = "platform";
+  }
   const publicKey: PublicKeyCredentialCreationOptions = {
     challenge: standaloneBuffer(challenge),
     rp: { name: "tkn.land", id: getRpId() },
@@ -165,21 +180,23 @@ async function createPlatformCredential(
       { type: "public-key", alg: -7 },
       { type: "public-key", alg: -257 },
     ],
-    authenticatorSelection: {
-      authenticatorAttachment: "platform",
-      residentKey: "required",
-      requireResidentKey: true,
-      userVerification: "required",
-    },
+    authenticatorSelection,
     timeout: 90_000,
     attestation: "none",
   };
-  if (options?.prf !== false) {
+  const prf = options?.prf ?? "enable";
+  if (prf === "eval") {
     publicKey.extensions = {
       prf: { eval: { first: prfSalt } },
     } as AuthenticationExtensionsClientInputs;
+  } else if (prf === "enable") {
+    // Some phones reject evaluating PRF inside create. Enabling it here
+    // still lets a later assert return the bytes.
+    publicKey.extensions = {
+      prf: {},
+    } as AuthenticationExtensionsClientInputs;
   }
-  if (options?.hints !== false) {
+  if (options?.hints === true) {
     (
       publicKey as PublicKeyCredentialCreationOptions & { hints?: string[] }
     ).hints = ["client-device"];
@@ -207,23 +224,26 @@ export async function createPasskeyWithPrf(
   }
 
   let credential: PublicKeyCredential;
-  let requestedPrf = true;
+  // One registration, close to the webauthn.io request his phone accepted:
+  // no PRF evaluation, no client-device hint, user verification preferred.
+  const createOptions = {
+    prf: "enable" as const,
+    hints: false,
+    userVerification: "preferred" as const,
+  };
   try {
-    credential = await createPlatformCredential(prfSalt, challenge);
+    credential = await createPlatformCredential(prfSalt, challenge, createOptions);
   } catch (err) {
     if (err instanceof WebAuthnCancelled || isWebAuthnCancel(err)) {
       throw new WebAuthnCancelled();
     }
-    // Android Credential Manager rejects some create requests that ask for
-    // PRF up front. Create the passkey first, then read PRF with an assert.
     if (!isCredentialManagerError(err)) {
       rethrowWebAuthn(err);
     }
-    requestedPrf = false;
     try {
       credential = await createPlatformCredential(prfSalt, challenge, {
-        prf: false,
-        hints: false,
+        ...createOptions,
+        platform: false,
       });
     } catch (retryErr) {
       if (retryErr instanceof WebAuthnCancelled || isWebAuthnCancel(retryErr)) {
@@ -236,7 +256,7 @@ export async function createPasskeyWithPrf(
   const ext = credential.getClientExtensionResults() as {
     prf?: PrfExtensionOutputs;
   };
-  if (requestedPrf && ext.prf?.enabled === false) {
+  if (ext.prf?.enabled === false) {
     throw new Error("Este dispositivo no admite claves de acceso con PRF");
   }
 
