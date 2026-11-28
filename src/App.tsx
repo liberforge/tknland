@@ -238,9 +238,7 @@ export default function App() {
     };
   }, []);
 
-  async function handleSetup(
-    mode: "auto" | "restore" | "create" | "create-1" | "create-2" = "auto",
-  ) {
+  async function handleSetup(mode: "auto" | "restore" | "create" = "auto") {
     setSetupBusy(true);
     setSetupError(null);
     try {
@@ -248,12 +246,8 @@ export default function App() {
         mode === "restore"
           ? await restoreDeviceVault()
           : mode === "create"
-            ? await createNewDeviceVault("platform")
-            : mode === "create-1"
-              ? await createNewDeviceVault("webauthn")
-              : mode === "create-2"
-                ? await createNewDeviceVault("webauthn-prf")
-                : await openOrCreateDeviceVault();
+            ? await createNewDeviceVault()
+            : await openOrCreateDeviceVault();
       setBoot({ status: "ready", vault });
       void refreshBalance(vault);
     } catch (err) {
@@ -419,8 +413,6 @@ export default function App() {
             chooseAccount={!mockBiometrics && !canImmediateGet()}
             onContinue={() => void handleSetup("auto")}
             onRestore={() => void handleSetup("restore")}
-            onCreateWebauthn={() => void handleSetup("create-1")}
-            onCreateWebauthnPrf={() => void handleSetup("create-2")}
             onCreate={() => void handleSetup("create")}
             mockBiometrics={mockBiometrics}
           />

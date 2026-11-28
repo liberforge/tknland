@@ -5,10 +5,6 @@ type SetupScreenProps = {
   chooseAccount?: boolean;
   onContinue: () => void;
   onRestore: () => void;
-  /** webauthn.io default registration. */
-  onCreateWebauthn: () => void;
-  /** That registration, plus the PRF extension. */
-  onCreateWebauthnPrf: () => void;
   onCreate: () => void;
   mockBiometrics?: boolean;
 };
@@ -19,8 +15,6 @@ export function SetupScreen({
   chooseAccount = false,
   onContinue,
   onRestore,
-  onCreateWebauthn,
-  onCreateWebauthnPrf,
   onCreate,
   mockBiometrics = false,
 }: SetupScreenProps) {
@@ -48,48 +42,44 @@ export function SetupScreen({
             {error}
           </pre>
         ) : null}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onCreateWebauthn}
-          className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
-        >
-          {busy ? "Un momento…" : "crear-1"}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onCreateWebauthnPrf}
-          className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
-        >
-          {busy ? "Un momento…" : "crear-2"}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onCreate}
-          className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
-        >
-          {busy ? "Un momento…" : "Crear nueva billetera"}
-        </button>
         {chooseAccount ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onRestore}
-            className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
-          >
-            Ya tengo cuenta
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onCreate}
+              className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {busy ? "Un momento…" : "Crear nueva billetera"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onRestore}
+              className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
+            >
+              Ya tengo cuenta
+            </button>
+          </>
         ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onContinue}
-            className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
-          >
-            {busy ? "Un momento…" : "Abrir billetera existente"}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onCreate}
+              className="min-h-14 rounded-2xl bg-accent px-5 text-lg font-semibold text-surface transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {busy ? "Un momento…" : "Crear nueva billetera"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onContinue}
+              className="min-h-14 rounded-2xl border border-line bg-surface-raised px-5 text-lg font-semibold text-ink transition active:scale-[0.98] disabled:opacity-60"
+            >
+              {busy ? "Un momento…" : "Abrir billetera existente"}
+            </button>
+          </>
         )}
       </div>
     </section>
