@@ -45,6 +45,21 @@ function webAuthnCreateHint(err: unknown): string {
   return "No se pudo crear la clave de acceso";
 }
 
+/**
+ * Keep the browser exception. Some browsers omit `stack` on DOMException,
+ * so those get a stack from this call and the original exception as `cause`.
+ */
+function rethrowWebAuthn(err: unknown): never {
+  const hint = webAuthnCreateHint(err);
+  if (err instanceof Error && err.message === hint && err.stack) throw err;
+  const wrapped = new Error(hint, { cause: err instanceof Error ? err : undefined });
+  if (err instanceof DOMException) {
+    wrapped.name = err.name;
+    (wrapped as { code?: number }).code = err.code;
+  }
+  throw wrapped;
+}
+
 let immediateGetSupported: boolean | null = null;
 
 /** True after `isPrfSupported` when this browser can fail a passkey lookup with no UI. */
@@ -202,7 +217,7 @@ export async function createPasskeyWithPrf(
     // Android Credential Manager rejects some create requests that ask for
     // PRF up front. Create the passkey first, then read PRF with an assert.
     if (!isCredentialManagerError(err)) {
-      throw new Error(webAuthnCreateHint(err));
+      rethrowWebAuthn(err);
     }
     requestedPrf = false;
     try {
@@ -214,7 +229,7 @@ export async function createPasskeyWithPrf(
       if (retryErr instanceof WebAuthnCancelled || isWebAuthnCancel(retryErr)) {
         throw new WebAuthnCancelled();
       }
-      throw new Error(webAuthnCreateHint(retryErr));
+      rethrowWebAuthn(retryErr);
     }
   }
 
@@ -426,7 +441,7 @@ export async function assertPasskeyWithPrf(opts: {
         prfByCredential: true,
       });
     }
-    throw err;
+    rethrowWebAuthn(err);
   }
 
   const prfFirst = prfResultsFirst(assertion);

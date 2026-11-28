@@ -257,7 +257,12 @@ export default function App() {
       if (/no admite claves de acceso con PRF|does not support/i.test(message)) {
         setBoot({ status: "unsupported", reason: message });
       } else {
-        setSetupError(clientError("setup.open", message));
+        setSetupError(
+          clientError(
+            `setup.${mode}`,
+            err instanceof Error ? err : new Error("No se pudo abrir la billetera"),
+          ),
+        );
       }
     } finally {
       setSetupBusy(false);

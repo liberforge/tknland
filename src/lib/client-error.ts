@@ -21,6 +21,20 @@ function newCode(): string {
   return code;
 }
 
+/** Keep the file path and the stack's line:column. Drop the host and query. */
+function redactUrl(url: string): string {
+  const suffix = url.endsWith(")") ? ")" : "";
+  const bare = suffix ? url.slice(0, -1) : url;
+  const loc = bare.match(/:(\d+):(\d+)$/);
+  const base = loc?.index !== undefined ? bare.slice(0, loc.index) : bare;
+  try {
+    const path = new URL(base).pathname || "/";
+    return `${path}${loc ? `:${loc[1]}:${loc[2]}` : ""}${suffix}`;
+  } catch {
+    return `/${suffix}`;
+  }
+}
+
 /** Drop tokens, keys, and query strings before a message is stored or shown. */
 export function redactErrorText(text: string): string {
   const cleaned = text
@@ -31,14 +45,7 @@ export function redactErrorText(text: string): string {
       "$1 [redacted]",
     )
     .replace(/\b[a-fA-F0-9]{64,}\b/g, "[redacted]")
-    .replace(/https?:\/\/[^\s]+/gi, (url) => {
-      try {
-        const parsed = new URL(url);
-        return parsed.pathname || "/";
-      } catch {
-        return "/";
-      }
-    })
+    .replace(/https?:\/\/[^\s]+/gi, redactUrl)
     .replace(/\s+/g, " ")
     .trim();
   return cleaned.slice(0, 240);
@@ -55,6 +62,52 @@ function appCommit(): string {
   return typeof __APP_COMMIT__ === "string" && __APP_COMMIT__ ? __APP_COMMIT__ : "unknown";
 }
 
+const STACK_LIMIT = 4000;
+const CAUSE_LIMIT = 4;
+
+type ReportedCause = {
+  name: string;
+  message: string;
+  stack?: string;
+  code?: number;
+};
+
+function errorCode(error: Error): number | undefined {
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "number" && Number.isFinite(code) ? code : undefined;
+}
+
+function redactStack(stack: string): string {
+  const lines = stack
+    .split("\n")
+    .map((line) => redactErrorText(line))
+    .filter(Boolean);
+  return lines.join("\n").slice(0, STACK_LIMIT);
+}
+
+function reportedCause(error: Error): ReportedCause {
+  const stack = error.stack ? redactStack(error.stack) : undefined;
+  const code = errorCode(error);
+  return {
+    name: error.name || "Error",
+    message: redactErrorText(error.message) || "Error",
+    ...(stack ? { stack } : {}),
+    ...(code !== undefined ? { code } : {}),
+  };
+}
+
+function causeChain(error: unknown): ReportedCause[] {
+  const causes: ReportedCause[] = [];
+  const seen = new Set<unknown>();
+  let current = error instanceof Error ? (error as { cause?: unknown }).cause : undefined;
+  while (current instanceof Error && causes.length < CAUSE_LIMIT && !seen.has(current)) {
+    seen.add(current);
+    causes.push(reportedCause(current));
+    current = (current as { cause?: unknown }).cause;
+  }
+  return causes;
+}
+
 function recordClientError(step: string, error: unknown): { message: string; code: string; version: string } {
   const name = error instanceof Error && error.name ? error.name : "Error";
   const raw =
@@ -66,6 +119,13 @@ function recordClientError(step: string, error: unknown): { message: string; cod
   const message = redactErrorText(raw) || "Error";
   const method = error instanceof RequestError ? error.method : undefined;
   const path = error instanceof RequestError ? error.path : undefined;
+  const stack = error instanceof Error && error.stack ? redactStack(error.stack) : undefined;
+  const domCode = error instanceof Error ? errorCode(error) : undefined;
+  const causes = causeChain(error);
+  const ua =
+    typeof navigator !== "undefined" && navigator.userAgent
+      ? redactErrorText(navigator.userAgent)
+      : undefined;
   const code = newCode();
   const version = appCommit();
   const online = typeof navigator !== "undefined" ? navigator.onLine : true;
@@ -83,6 +143,10 @@ function recordClientError(step: string, error: unknown): { message: string; cod
       path,
       online,
       version,
+      stack,
+      domCode,
+      causes: causes.length > 0 ? causes : undefined,
+      ua,
     }),
   }).catch(() => {
     // A failed report must not replace the error the person is already seeing.
@@ -101,8 +165,8 @@ export function reportClientError(step: string, error: unknown): void {
 
 /**
  * Record a user-visible error and return the message with its short code.
- * The report contains the step, the error name, the redacted message, and
- * the request method and path when the failure was a request.
+ * The screen keeps the short message. The report also sends the error name,
+ * stack, numeric code, and cause chain so the server log can be debugged.
  */
 export function clientError(step: string, error: unknown): string {
   const { message, code, version } = recordClientError(step, error);
