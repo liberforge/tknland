@@ -146,6 +146,9 @@ function credentialJson(credential: PublicKeyCredential): Record<string, unknown
   return withJson.toJSON() as unknown as Record<string, unknown>;
 }
 
+/** How `Crear` builds `navigator.credentials.create`. */
+export type PasskeyCreateStyle = "platform" | "webauthn" | "webauthn-prf";
+
 async function createPlatformCredential(
   challenge: Uint8Array,
 ): Promise<PublicKeyCredential> {
@@ -190,9 +193,59 @@ async function createPlatformCredential(
   return credential;
 }
 
+/**
+ * webauthn.io default Register, from `RegistrationService` plus the
+ * `credProps` extension added in `registration_options`. Attachment "all"
+ * leaves `authenticatorAttachment` unset. `requireResidentKey` stays false
+ * unless `residentKey` is `"required"`.
+ */
+async function createWebAuthnCredential(
+  challenge: Uint8Array,
+  prf: boolean,
+): Promise<PublicKeyCredential> {
+  const userId = crypto.getRandomValues(new Uint8Array(16));
+  const accountName = passkeyAccountName();
+  const extensions = {
+    credProps: true,
+    ...(prf ? { prf: {} } : {}),
+  } as AuthenticationExtensionsClientInputs;
+  const publicKey: PublicKeyCredentialCreationOptions = {
+    challenge: standaloneBuffer(challenge),
+    rp: { name: "tkn.land", id: getRpId() },
+    user: {
+      id: userId,
+      name: accountName,
+      displayName: accountName,
+    },
+    pubKeyCredParams: [
+      { type: "public-key", alg: -8 },
+      { type: "public-key", alg: -7 },
+      { type: "public-key", alg: -257 },
+    ],
+    timeout: 60_000,
+    excludeCredentials: [],
+    authenticatorSelection: {
+      residentKey: "preferred",
+      requireResidentKey: false,
+      userVerification: "preferred",
+    },
+    attestation: "none",
+    extensions,
+  };
+  const credential = (await navigator.credentials.create({
+    publicKey,
+  })) as PublicKeyCredential | null;
+
+  if (!credential) {
+    throw new WebAuthnCancelled();
+  }
+  return credential;
+}
+
 export async function createPasskeyWithPrf(
   prfSalt: Uint8Array,
   challenge: Uint8Array,
+  style: PasskeyCreateStyle = "platform",
 ): Promise<PasskeyWithPrf> {
   if (isMockBiometrics()) {
     return {
@@ -204,7 +257,10 @@ export async function createPasskeyWithPrf(
 
   let credential: PublicKeyCredential;
   try {
-    credential = await createPlatformCredential(challenge);
+    credential =
+      style === "platform"
+        ? await createPlatformCredential(challenge)
+        : await createWebAuthnCredential(challenge, style === "webauthn-prf");
   } catch (err) {
     if (err instanceof WebAuthnCancelled || isWebAuthnCancel(err)) {
       throw new WebAuthnCancelled();

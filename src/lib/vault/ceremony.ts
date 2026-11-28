@@ -5,6 +5,7 @@ import {
   assertPasskeyWithPrf,
   canImmediateGet,
   createPasskeyWithPrf,
+  type PasskeyCreateStyle,
   formatCredentialId,
   parseCredentialId,
   WebAuthnCancelled,
@@ -203,7 +204,7 @@ async function rememberVault(vault: DeviceVaultRecord): Promise<DeviceVaultRecor
 
 async function publishNewVault(
   mnemonic: string,
-  options: { backupCompleted: boolean },
+  options: { backupCompleted: boolean; createStyle?: PasskeyCreateStyle },
 ): Promise<DeviceVaultRecord> {
   await requestPersistentStorage();
   const prfSalt = saltBytes();
@@ -219,7 +220,11 @@ async function publishNewVault(
     const payload: VaultPayload = { v: 1, seed: mnemonic };
 
     if (isMockBiometrics()) {
-      const passkey = await createPasskeyWithPrf(prfSalt, new Uint8Array(32));
+      const passkey = await createPasskeyWithPrf(
+        prfSalt,
+        new Uint8Array(32),
+        options.createStyle,
+      );
       prfOutput = passkey.prfOutput;
       credentialId = passkey.credentialId;
       const aesKey = await aesKeyFromPrf(prfOutput);
@@ -244,7 +249,11 @@ async function publishNewVault(
     }
 
     const challenge = await fetchChallengeBytes();
-    const passkey = await createPasskeyWithPrf(prfSalt, challenge);
+    const passkey = await createPasskeyWithPrf(
+      prfSalt,
+      challenge,
+      options.createStyle,
+    );
     prfOutput = passkey.prfOutput;
     credentialId = passkey.credentialId;
     const aesKey = await aesKeyFromPrf(prfOutput);
@@ -289,9 +298,12 @@ async function publishNewVault(
  * Create the first device vault: passkey + PRF → encrypt the seed → Upstash.
  * The mnemonic is not returned.
  */
-export async function createInitialDeviceVault(): Promise<DeviceVaultRecord> {
+export async function createInitialDeviceVault(
+  createStyle?: PasskeyCreateStyle,
+): Promise<DeviceVaultRecord> {
   return publishNewVault(generateMnemonic(wordlist, 128), {
     backupCompleted: false,
+    createStyle,
   });
 }
 
@@ -308,8 +320,10 @@ export async function restoreDeviceVault(): Promise<DeviceVaultRecord> {
 }
 
 /** A new passkey and a new wallet. Does not look for an existing passkey. */
-export async function createNewDeviceVault(): Promise<DeviceVaultRecord> {
-  return createInitialDeviceVault();
+export async function createNewDeviceVault(
+  createStyle?: PasskeyCreateStyle,
+): Promise<DeviceVaultRecord> {
+  return createInitialDeviceVault(createStyle);
 }
 
 /**
