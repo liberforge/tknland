@@ -118,10 +118,7 @@ function standaloneBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 function passkeyAccountName(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `tkn.land-${year}-${month}-${day}`;
+  return `tkn.land-${date.toISOString()}`;
 }
 
 function credentialJson(credential: PublicKeyCredential): Record<string, unknown> {
