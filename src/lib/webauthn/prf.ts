@@ -226,28 +226,49 @@ export async function createPasskeyWithPrf(
   };
 }
 
-export async function assertPasskeyWithPrf(opts: {
+function prfResultsFirst(credential: PublicKeyCredential): ArrayBuffer | undefined {
+  const ext = credential.getClientExtensionResults() as {
+    prf?: PrfExtensionOutputs;
+  };
+  return ext.prf?.results?.first;
+}
+
+function isCredentialManagerError(err: unknown): boolean {
+  return err instanceof Error && /credential manager/i.test(err.message);
+}
+
+/**
+ * A follow-up sheet was cancelled. This is not `WebAuthnCancelled`: that
+ * signal means "this device has no passkey" when it arrives quickly, and
+ * would create a second wallet.
+ */
+function cancelledFollowUp(err: unknown): Error {
+  if (err instanceof WebAuthnCancelled) {
+    return new Error("Se canceló la confirmación biométrica.");
+  }
+  return err instanceof Error ? err : new Error("No se pudo abrir la billetera");
+}
+
+type PasskeyGetOptions = {
   credentialId?: Uint8Array;
-  prfSalt: Uint8Array;
+  prfSalt?: Uint8Array;
   challenge?: Uint8Array;
   /** Fail at once, with no sheet, when this device has no passkey. */
   immediate?: boolean;
-}): Promise<PrfAssertion> {
-  if (isMockBiometrics()) {
-    return {
-      credentialId: opts.credentialId ?? mockCredentialId(),
-      prfOutput: await mockPrfOutput(opts.prfSalt),
-      assertion: { mock: true },
-    };
-  }
+};
 
+async function getPlatformAssertion(
+  opts: PasskeyGetOptions,
+): Promise<PublicKeyCredential> {
   const challenge = opts.challenge ?? crypto.getRandomValues(new Uint8Array(32));
   const publicKey: PublicKeyCredentialRequestOptions = {
     challenge: standaloneBuffer(challenge),
     rpId: getRpId(),
     userVerification: "required",
     timeout: 90_000,
-    extensions: {
+  };
+  if (opts.prfSalt) {
+    publicKey.extensions = {
       prf: {
         eval: { first: opts.prfSalt },
         ...(opts.credentialId
@@ -258,8 +279,8 @@ export async function assertPasskeyWithPrf(opts: {
             }
           : {}),
       },
-    } as AuthenticationExtensionsClientInputs,
-  };
+    } as AuthenticationExtensionsClientInputs;
+  }
   if (opts.credentialId) {
     publicKey.allowCredentials = [
       {
@@ -288,20 +309,86 @@ export async function assertPasskeyWithPrf(opts: {
     throw err;
   }
   if (!assertion) throw new WebAuthnCancelled();
+  return assertion;
+}
 
-  const ext = assertion.getClientExtensionResults() as {
-    prf?: PrfExtensionOutputs;
-  };
-  const prfFirst = ext.prf?.results?.first;
-  if (!prfFirst) {
-    throw new Error("Falta el resultado PRF de la clave de acceso");
-  }
-
+function assertionFromPrf(
+  assertion: PublicKeyCredential,
+  prfFirst: ArrayBuffer,
+): PrfAssertion {
   return {
     credentialId: new Uint8Array(assertion.rawId),
     prfOutput: new Uint8Array(prfFirst),
     assertion: credentialJson(assertion),
   };
+}
+
+/**
+ * Android often returns a discoverable passkey with no PRF output, or rejects
+ * that get inside Credential Manager. The id from a get without PRF lets the
+ * next get send `evalByCredential`, which is the request that returns the output.
+ */
+async function assertDiscoveredPasskey(prfSalt: Uint8Array): Promise<PrfAssertion> {
+  let discovered: PublicKeyCredential;
+  try {
+    discovered = await getPlatformAssertion({});
+  } catch (err) {
+    throw cancelledFollowUp(err);
+  }
+  if (discovered.rawId.byteLength === 0) {
+    throw new Error("Falta el resultado PRF de la clave de acceso");
+  }
+  return assertWithCredentialId(prfSalt, new Uint8Array(discovered.rawId));
+}
+
+async function assertWithCredentialId(
+  prfSalt: Uint8Array,
+  credentialId: Uint8Array,
+): Promise<PrfAssertion> {
+  try {
+    return await assertPasskeyWithPrf({ credentialId, prfSalt });
+  } catch (err) {
+    throw cancelledFollowUp(err);
+  } finally {
+    wipeBytes(credentialId);
+  }
+}
+
+export async function assertPasskeyWithPrf(opts: {
+  credentialId?: Uint8Array;
+  prfSalt: Uint8Array;
+  challenge?: Uint8Array;
+  /** Fail at once, with no sheet, when this device has no passkey. */
+  immediate?: boolean;
+}): Promise<PrfAssertion> {
+  if (isMockBiometrics()) {
+    return {
+      credentialId: opts.credentialId ?? mockCredentialId(),
+      prfOutput: await mockPrfOutput(opts.prfSalt),
+      assertion: { mock: true },
+    };
+  }
+
+  let assertion: PublicKeyCredential;
+  try {
+    assertion = await getPlatformAssertion(opts);
+  } catch (err) {
+    if (err instanceof WebAuthnCancelled) throw err;
+    if (!opts.credentialId && isCredentialManagerError(err)) {
+      return assertDiscoveredPasskey(opts.prfSalt);
+    }
+    throw err;
+  }
+
+  const prfFirst = prfResultsFirst(assertion);
+  if (prfFirst) return assertionFromPrf(assertion, prfFirst);
+
+  // Discoverable get: Android can authenticate and still omit PRF results.
+  if (!opts.credentialId && assertion.rawId.byteLength > 0) {
+    return assertWithCredentialId(opts.prfSalt, new Uint8Array(assertion.rawId));
+  }
+
+  throw new Error("Falta el resultado PRF de la clave de acceso");
 }
 
 export function parseCredentialId(stored: string): Uint8Array {
