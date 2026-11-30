@@ -44,6 +44,11 @@ type CachedMettalToken = {
 };
 
 const mettalTokenCache = new Map<string, CachedMettalToken>();
+
+/** Drop tokens issued for a key that is no longer stored. */
+export function clearMettalTokenCache(): void {
+  mettalTokenCache.clear();
+}
 /** Don't reuse a token that is about to expire. */
 const METTAL_TOKEN_SKEW_MS = 60_000;
 /** A mistaken expiresIn must not pin a token for days. */

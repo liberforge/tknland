@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 function BackupTitle({ children }: { children: string }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2.5 pr-20">
       <svg className="h-8 w-8 shrink-0 text-accent-soft" viewBox="0 0 32 32" fill="none" aria-hidden>
         <path
           fill="currentColor"

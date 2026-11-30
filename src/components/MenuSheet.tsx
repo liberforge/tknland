@@ -1,4 +1,6 @@
 import { clientError } from "@/lib/client-error";
+import { clearMettalTokenCache } from "@/lib/mettal/client";
+import { disconnectMettal } from "@/lib/mettal/credentials";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Address } from "viem";
 import { ActivityPanel } from "./ActivityPanel";
@@ -25,6 +27,15 @@ import {
   useSimulatedAddress,
 } from "@/lib/evm/dev-address";
 
+/** Drop `cut` characters from the center and mark the gap. */
+function shortenMiddle(value: string, cut: number): string {
+  if (cut <= 0 || value.length <= cut) return value;
+  const keep = value.length - cut;
+  const head = Math.ceil(keep / 2);
+  const tail = keep - head;
+  return `${value.slice(0, head)}...${value.slice(value.length - tail)}`;
+}
+
 type MenuSheetProps = {
   open: boolean;
   /** View shown when the sheet opens. */
@@ -40,7 +51,16 @@ type MenuSheetProps = {
   onBackupCompleted?: () => Promise<void>;
 };
 
-type MenuView = "menu" | "about" | "backup" | "network" | "restore" | "simulate" | "activity";
+type MenuView =
+  | "menu"
+  | "about"
+  | "advanced"
+  | "disconnect"
+  | "backup"
+  | "network"
+  | "restore"
+  | "simulate"
+  | "activity";
 
 type NetworkStatus =
   | { kind: "idle" }
@@ -82,6 +102,9 @@ export function MenuSheet({
   const simulatedAddress = useSimulatedAddress();
   const [simulateInput, setSimulateInput] = useState("");
   const [simulateError, setSimulateError] = useState<string | null>(null);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
+  const [disconnectBusy, setDisconnectBusy] = useState(false);
+  const [disconnected, setDisconnected] = useState(false);
 
   useEffect(() => {
     let frame = 0;
@@ -97,6 +120,9 @@ export function MenuSheet({
       setRestorePhrase("");
       setRestoreError(null);
       setRestoreBusy(false);
+      setDisconnectError(null);
+      setDisconnectBusy(false);
+      setDisconnected(false);
       // Wait until the hidden panel has been painted before transitioning it in.
       frame = requestAnimationFrame(() => {
         secondFrame = requestAnimationFrame(() => setVisible(true));
@@ -240,10 +266,42 @@ export function MenuSheet({
     }
   }
 
+  const mettalLinked =
+    vault.mettalConnected === true || Boolean(vault.mettalCredentials);
+
+  async function handleDisconnectMettal() {
+    if (disconnectBusy) return;
+    if (!mettalLinked) {
+      setDisconnectError("No hay una cuenta de Mettal conectada.");
+      return;
+    }
+    setDisconnectError(null);
+    setDisconnectBusy(true);
+    try {
+      const updated = await disconnectMettal(vault);
+      clearMettalTokenCache();
+      onVaultUpdated?.(updated);
+      setDisconnected(true);
+    } catch (err) {
+      setDisconnectError(
+        clientError(
+          "menu.mettal.disconnect",
+          err instanceof Error ? err : "No se pudo desconectar Mettal.",
+        ),
+      );
+    } finally {
+      setDisconnectBusy(false);
+    }
+  }
+
   const title =
     view === "about"
       ? "Acerca de"
-      : view === "backup"
+      : view === "advanced"
+        ? "Opciones Avanzadas"
+        : view === "disconnect"
+          ? "Desconectar Mettal"
+          : view === "backup"
         ? "Copia de seguridad"
         : view === "network"
           ? "Recarga de Red"
@@ -282,10 +340,29 @@ export function MenuSheet({
           visible ? "translate-y-0" : "translate-y-full"
         }`}
       >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
+        {view !== "menu" ? (
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            className="absolute right-2 top-[max(0.15rem,env(safe-area-inset-top))] z-20 flex h-18 w-18 items-center justify-center text-ink"
+          >
+            <span className="text-[2rem] leading-none">×</span>
+          </button>
+        ) : null}
         {view === "menu" ? (
           <>
-            <p className="text-xl font-semibold text-ink">Menú</p>
+            <div className="flex items-center justify-between">
+              <p className="pl-9 text-xl font-semibold text-ink">Menú</p>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={onClose}
+                className="flex h-9 w-18 shrink-0 items-center justify-center text-ink"
+              >
+                <span className="text-[2rem] leading-none">×</span>
+              </button>
+            </div>
             <ul className="mt-4 divide-y divide-line">
               <MenuItem
                 icon="account"
@@ -293,7 +370,7 @@ export function MenuSheet({
                 hint={
                   displayAddress ? (
                     <span className="break-all font-mono text-xs">
-                      <HighlightedAddress address={displayAddress} />
+                      <HighlightedAddress address={shortenMiddle(displayAddress, 10)} />
                       {copiedAccount ? (
                         <span className="mt-1 block text-accent">
                           Copiado al portapapeles
@@ -324,8 +401,8 @@ export function MenuSheet({
               />
               <MenuItem
                 icon="safe"
-                label="Restaurar desde una Copia de Seguridad"
-                hint="Pasa esta billetera vacía a tus 12 palabras"
+                label="Restaurar con frase secreta"
+                hint="Accede a tu saldo con tu frase secreta."
                 onClick={() => {
                   setRestoreError(null);
                   setView("restore");
@@ -336,6 +413,15 @@ export function MenuSheet({
                 label="Recarga de Red"
                 hint="Saldo de red y envíos"
                 onClick={() => setView("network")}
+              />
+              <MenuItem
+                icon="options"
+                label="Opciones Avanzadas"
+                hint="Mettal y otros ajustes"
+                onClick={() => {
+                  setDisconnectError(null);
+                  setView("advanced");
+                }}
               />
               <MenuItem
                 icon="info"
@@ -388,9 +474,78 @@ export function MenuSheet({
             </button>
           </>
         ) : null}
+        {view === "advanced" ? (
+          <>
+            <div className="flex items-center gap-2.5 pr-20">
+              <MenuGlyph kind="options" className="h-8 w-8 shrink-0 text-accent-soft" />
+              <p className="text-xl font-semibold text-ink">Opciones Avanzadas</p>
+            </div>
+            <ul className="mt-4 divide-y divide-line">
+              <MenuItem
+                icon="unlink"
+                label="Disconnect Mettal.io account"
+                hint="Quita la API key para registrar otra."
+                onClick={() => {
+                  setDisconnectError(null);
+                  setDisconnected(false);
+                  setView("disconnect");
+                }}
+              />
+            </ul>
+            <button
+              type="button"
+              onClick={() => setView("menu")}
+              className="mt-auto w-full rounded-xl border border-line bg-surface py-3 text-ink transition active:bg-line"
+            >
+              Volver
+            </button>
+          </>
+        ) : null}
+        {view === "disconnect" ? (
+          <>
+            <div className="flex items-center gap-2.5 pr-20">
+              <MenuGlyph kind="unlink" className="h-8 w-8 shrink-0 text-accent-soft" />
+              <p className="text-xl font-semibold text-ink">
+                Disconnect Mettal.io account
+              </p>
+            </div>
+            <p className="mt-4 text-sm leading-6 text-ink-muted">
+              Desconectarás tu cuenta de Mettal.io. Si luego deseas agregar
+              saldo depositando soles o retirar a tu cuenta bancaria deberás
+              conectar nuevamente con una cuenta de Mettal
+            </p>
+            {disconnectError ? (
+              <p className="mt-4 text-sm text-ink" role="alert">
+                {disconnectError}
+              </p>
+            ) : disconnected ? (
+              <p className="mt-4 text-sm text-accent">
+                API key eliminada. Puedes registrar otra cuando la necesites.
+              </p>
+            ) : disconnectBusy ? (
+              <p className="mt-4 text-sm text-ink-muted">
+                {mockBiometrics ? "Desconectando…" : "Confirma tu biometría…"}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void handleDisconnectMettal()}
+              className="mt-6 min-h-14 w-full rounded-2xl bg-accent px-5 font-semibold text-surface transition active:scale-[0.98]"
+            >
+              Desconectar
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("advanced")}
+              className="mt-auto w-full rounded-xl border border-line bg-surface py-3 text-ink transition active:bg-line"
+            >
+              Volver
+            </button>
+          </>
+        ) : null}
         {view === "activity" ? (
           <>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 pr-20">
               <MenuGlyph kind="clock" className="h-8 w-8 shrink-0 text-accent-soft" />
               <p className="text-xl font-semibold text-ink">Historial</p>
             </div>
@@ -412,7 +567,7 @@ export function MenuSheet({
         ) : null}
         {view === "network" ? (
           <>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 pr-20">
               <MenuGlyph kind="gas" className="h-8 w-8 shrink-0 text-accent-soft" />
               <p className="text-xl font-semibold text-ink">Recarga de Red</p>
             </div>
@@ -462,7 +617,7 @@ export function MenuSheet({
         ) : null}
         {view === "about" ? (
           <>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 pr-20">
               <MenuGlyph kind="info" className="h-8 w-8 shrink-0 text-accent-soft" />
               <p className="text-xl font-semibold text-ink">Acerca de</p>
             </div>
@@ -522,7 +677,7 @@ export function MenuSheet({
         ) : null}
         {view === "simulate" ? (
           <>
-            <p className="text-xl font-semibold text-ink">Simular dirección</p>
+            <p className="pr-20 text-xl font-semibold text-ink">Simular dirección</p>
             <form
               className="mt-4 space-y-4 text-sm leading-6 text-ink-muted"
               onSubmit={(event) => {
@@ -591,7 +746,7 @@ export function MenuSheet({
         ) : null}
         {view === "restore" ? (
           <>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 pr-20">
               <MenuGlyph kind="safe" className="h-8 w-8 shrink-0 text-accent-soft" />
               <p className="text-xl font-semibold text-ink">
                 Restaurar desde una frase secreta
@@ -692,7 +847,7 @@ function MenuItem({
   );
 }
 
-type MenuIcon = "account" | "clock" | "safe" | "gas" | "info";
+type MenuIcon = "account" | "clock" | "safe" | "gas" | "info" | "options" | "unlink";
 
 function MenuGlyph({ kind, className }: { kind: MenuIcon; className?: string }) {
   const common = className ?? "mt-0.5 h-6 w-6 shrink-0 text-accent-soft";
@@ -763,6 +918,44 @@ function MenuGlyph({ kind, className }: { kind: MenuIcon; className?: string }) 
           strokeWidth="2.25"
           strokeLinecap="round"
           strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (kind === "options") {
+    return (
+      <svg className={common} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <path
+          d="M6 11h20M6 21h20"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+        />
+        <circle cx="12" cy="11" r="2.4" fill="currentColor" />
+        <circle cx="20" cy="21" r="2.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === "unlink") {
+    return (
+      <svg className={common} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <path
+          d="M13 19.5 11.2 21.3a4 4 0 0 1-5.7-5.7L8.3 12.8"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M19 12.5 20.8 10.7a4 4 0 0 1 5.7 5.7L23.7 19.2"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M12 12l8 8"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
         />
       </svg>
     );
