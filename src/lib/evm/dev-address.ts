@@ -12,15 +12,21 @@ function configuredAddress(): Address | null {
   return raw;
 }
 
+/** Env preset. Not applied until the start screen chooses simulated login. */
+export function devPresetSimulatedAddress(): Address | null {
+  if (!import.meta.env.DEV) return null;
+  return configuredAddress();
+}
+
 function readStored(): Address | null {
   if (!import.meta.env.DEV) return null;
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)?.trim() ?? "";
     if (isAddress(raw)) return raw;
   } catch {
-    return configuredAddress();
+    return null;
   }
-  return configuredAddress();
+  return null;
 }
 
 /** DEV-only address used for balance and send previews. Never signs. */

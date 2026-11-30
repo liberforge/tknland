@@ -7,6 +7,8 @@ type SetupScreenProps = {
   onRestore: () => void;
   onCreate: () => void;
   mockBiometrics?: boolean;
+  /** DEV opt-in. The real account stays the default. */
+  simulatedLogin?: { hint: string; onClick: () => void } | null;
 };
 
 export function SetupScreen({
@@ -17,6 +19,7 @@ export function SetupScreen({
   onRestore,
   onCreate,
   mockBiometrics = false,
+  simulatedLogin = null,
 }: SetupScreenProps) {
   return (
     <section className="flex flex-1 flex-col justify-between gap-10 py-6">
@@ -81,6 +84,19 @@ export function SetupScreen({
             </button>
           </>
         )}
+        {simulatedLogin ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={simulatedLogin.onClick}
+            className="min-h-14 rounded-2xl border border-dashed border-line bg-transparent px-5 text-base font-semibold text-ink-muted transition active:scale-[0.98] disabled:opacity-60"
+          >
+            <span className="block text-ink">Entrar con dirección simulada</span>
+            <span className="mt-0.5 block text-xs font-normal">
+              {simulatedLogin.hint}. Esta pestaña nada más.
+            </span>
+          </button>
+        ) : null}
       </div>
     </section>
   );

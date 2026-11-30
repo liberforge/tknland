@@ -29,7 +29,9 @@ import type { DeviceVaultRecord } from "./lib/vault/types";
 import { getPrimaryAddress } from "./lib/vault/evm";
 import { EVM_CHAIN } from "./lib/evm/config";
 import {
+  devPresetSimulatedAddress,
   getSimulatedAddress,
+  setSimulatedAddress,
   subscribeSimulatedAddress,
   useSimulatedAddress,
 } from "./lib/evm/dev-address";
@@ -361,6 +363,13 @@ export default function App() {
   const readyVault = boot.status === "ready" ? boot.vault : null;
   const simulatedAddress = useSimulatedAddress();
   const devChainLabel = EVM_CHAIN.id === 8453 ? "Base" : "Sepolia";
+  const simulatedPreset = devPresetSimulatedAddress();
+
+  function handleSimulatedLogin() {
+    if (!simulatedPreset) return;
+    setSimulatedAddress(simulatedPreset);
+    void handleSetup("auto");
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(2.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
@@ -415,6 +424,14 @@ export default function App() {
             onRestore={() => void handleSetup("restore")}
             onCreate={() => void handleSetup("create")}
             mockBiometrics={mockBiometrics}
+            simulatedLogin={
+              simulatedPreset
+                ? {
+                    hint: `${simulatedPreset.slice(0, 6)}…${simulatedPreset.slice(-4)}`,
+                    onClick: handleSimulatedLogin,
+                  }
+                : null
+            }
           />
         ) : null}
         {boot.status === "setup" && handshakeOpen ? (
