@@ -146,7 +146,7 @@ export function MettalConnectSheet({
               <p>
                 En una computadora, abre{" "}
                 <span className="font-medium text-ink">{METTAL_PORTAL_URL}</span>
-              , opción "Mi cuenta" y solicita una API key. Mettal mostrará un código QR.
+              y haz click en "Mi cuenta". Luego selecciona "Claves API" y presiona el botón +AGREGAR. Mettal mostrará un código QR.
               </p>
               <p>
                 Cuando estés listo presiona el botón para escanear el código QR.
