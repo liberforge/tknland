@@ -13,14 +13,21 @@
   --color-line: #2a3832;
 }
 
-html,
-body,
-#root {
-  min-height: 100%;
+/* iOS Safari ignores overflow-x on the document. Lock html/body and
+   scroll only inside #root so a wide child cannot pan the page. */
+html {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
   margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: fixed;
+  inset: 0;
   font-family: var(--font-sans);
   color: var(--color-ink);
   background-color: var(--color-surface);
@@ -29,9 +36,19 @@ body {
     radial-gradient(70% 45% at 5% 35%, rgba(94, 184, 168, 0.14) 0%, transparent 50%),
     radial-gradient(60% 40% at 50% 100%, rgba(22, 48, 42, 0.9) 0%, transparent 60%),
     linear-gradient(165deg, #121c19 0%, #0d1412 42%, #0a100e 100%);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
 }
 
 button {
@@ -55,7 +72,7 @@ button {
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(4%, -3%, 0) scale(1.06);
+    transform: translate3d(0, -3%, 0) scale(1.06);
   }
 }
 

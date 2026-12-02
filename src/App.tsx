@@ -329,7 +329,7 @@ export default function App() {
   }
 
   const [mettalContinueTarget, setMettalContinueTarget] = useState<
-    "deposit" | "withdraw"
+    "deposit" | "withdraw" | "none"
   >("deposit");
 
   function handleAdd() {
@@ -350,8 +350,14 @@ export default function App() {
     setMettalOpen(true);
   }
 
+  function handleConnectMettal() {
+    setMettalContinueTarget("none");
+    setMettalOpen(true);
+  }
+
   function handleMettalContinue() {
     setMettalOpen(false);
+    if (mettalContinueTarget === "none") return;
     if (mettalContinueTarget === "withdraw") {
       setWithdrawOpen(true);
       return;
@@ -372,9 +378,9 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-[max(2.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
-      <header className="flex items-center justify-between pb-3 pt-0">
-        <p className="text-[1.65rem] font-semibold tracking-tight text-ink">
+    <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-md flex-col overflow-x-hidden px-5 pb-[max(2.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <header className="flex min-w-0 items-center justify-between pb-3 pt-0">
+        <p className="min-w-0 truncate text-[1.65rem] font-semibold tracking-tight text-ink">
           {import.meta.env.DEV ? (
             <>
               <span className="mr-2 align-middle text-[0.65rem] font-semibold tracking-[0.14em] text-accent uppercase">
@@ -395,7 +401,7 @@ export default function App() {
               setMenuView("menu");
               setMenuOpen(true);
             }}
-            className="grid h-11 w-11 place-items-center rounded-xl border border-line/80 bg-surface-raised/80 text-ink backdrop-blur-sm transition active:scale-[0.96]"
+            className="-mr-3 grid h-11 w-11 place-items-center rounded-xl border border-line/80 bg-surface-raised/80 text-ink backdrop-blur-sm transition active:scale-[0.96]"
           >
             <span className="flex w-5 flex-col gap-1.5" aria-hidden>
               <span className="h-0.5 w-full rounded bg-ink" />
@@ -404,11 +410,11 @@ export default function App() {
             </span>
           </button>
         ) : (
-          <span className="h-11 w-11" aria-hidden />
+          <span className="-mr-3 h-11 w-11" aria-hidden />
         )}
       </header>
 
-      <main className="flex flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col">
         {boot.status === "loading" ? (
           <p className="py-16 text-center text-ink-muted">Cargando…</p>
         ) : null}
@@ -482,6 +488,7 @@ export default function App() {
           }}
           onRevealSeed={handleRevealSeed}
           onBackupCompleted={handleBackupCompleted}
+          onConnectMettal={handleConnectMettal}
         />
       ) : null}
 
@@ -490,6 +497,7 @@ export default function App() {
           <MettalConnectSheet
             open={mettalOpen}
             connected={mettalConnected}
+            forceScan={mettalContinueTarget === "none"}
             secureStorageAvailable
             mockBiometrics={mockBiometrics}
             onClose={() => setMettalOpen(false)}

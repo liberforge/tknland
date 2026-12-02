@@ -18,11 +18,13 @@ export function HomeScreen({
   const balanceReady = balanceAmount != null;
 
   return (
-    <section className="relative flex flex-1 flex-col justify-between gap-10 py-4">
+    <section className="relative flex min-w-0 flex-1 flex-col justify-between gap-10 py-4">
       <div
-        className="ambient-orb pointer-events-none absolute left-1/2 top-8 h-56 w-56 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(212,165,116,0.28)_0%,transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden"
         aria-hidden
-      />
+      >
+        <div className="ambient-orb absolute top-8 left-[calc(50%-7rem)] h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(212,165,116,0.28)_0%,transparent_70%)]" />
+      </div>
 
       <div className="animate-rise relative px-2 pt-10 text-center">
         <p className="text-[0.7rem] font-medium tracking-[0.22em] text-accent uppercase">
@@ -35,11 +37,11 @@ export function HomeScreen({
           aria-busy={!balanceReady}
           className="mt-4 w-full transition active:scale-[0.98]"
         >
-          <span className="grid grid-cols-[1fr_auto_1fr] items-baseline tracking-tight tabular-nums">
-            <span className="col-start-2 min-h-[3.75rem] text-6xl font-semibold leading-none tracking-tight text-ink">
+          <span className="inline-flex min-h-[3.75rem] items-end justify-center gap-2.5 whitespace-nowrap">
+            <span className="text-6xl font-semibold leading-none tracking-tight text-ink tabular-nums">
               {balanceReady ? balanceAmount : "\u00A0"}
             </span>
-            <span className="col-start-3 ml-2.5 self-end pb-1.5 text-xs font-medium tracking-wide text-accent-soft">
+            <span className="mb-1.5 text-xs font-medium leading-none tracking-wide text-accent-soft">
               PENMT
             </span>
           </span>

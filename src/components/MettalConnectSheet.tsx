@@ -10,6 +10,8 @@ import {
 type MettalConnectSheetProps = {
   open: boolean;
   connected: boolean;
+  /** Show the QR scanner even when a key is already stored, until this visit saves one. */
+  forceScan?: boolean;
   secureStorageAvailable: boolean;
   mockBiometrics?: boolean;
   onClose: () => void;
@@ -20,6 +22,7 @@ type MettalConnectSheetProps = {
 export function MettalConnectSheet({
   open,
   connected,
+  forceScan = false,
   secureStorageAvailable,
   mockBiometrics = false,
   onClose,
@@ -30,12 +33,15 @@ export function MettalConnectSheet({
   const processingRef = useRef(false);
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedThisVisit, setSavedThisVisit] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const showConnected = connected && (!forceScan || savedThisVisit);
 
   useEffect(() => {
     if (!open) {
       setScanning(false);
       setSaving(false);
+      setSavedThisVisit(false);
       setError(null);
       processingRef.current = false;
     }
@@ -59,6 +65,7 @@ export function MettalConnectSheet({
           try {
             const credentials = parseMettalQrPayload(result.data);
             await onCredentials(credentials);
+            setSavedThisVisit(true);
           } catch (err) {
             setError(
               clientError(
@@ -119,7 +126,7 @@ export function MettalConnectSheet({
           Conectar Mettal
         </h1>
 
-        {connected ? (
+        {showConnected ? (
           <div className="mt-6 flex flex-1 flex-col text-center">
             <img
               src="/images/mettal-connected-success.webp"

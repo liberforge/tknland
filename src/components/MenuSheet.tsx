@@ -49,6 +49,7 @@ type MenuSheetProps = {
   onVaultUpdated?: (vault: DeviceVaultRecord) => void;
   onRevealSeed: () => Promise<string>;
   onBackupCompleted?: () => Promise<void>;
+  onConnectMettal?: () => void;
 };
 
 type MenuView =
@@ -86,6 +87,7 @@ export function MenuSheet({
   onVaultUpdated,
   onRevealSeed,
   onBackupCompleted,
+  onConnectMettal,
 }: MenuSheetProps) {
   const [mounted, setMounted] = useState(open);
   const [visible, setVisible] = useState(false);
@@ -270,11 +272,7 @@ export function MenuSheet({
     vault.mettalConnected === true || Boolean(vault.mettalCredentials);
 
   async function handleDisconnectMettal() {
-    if (disconnectBusy) return;
-    if (!mettalLinked) {
-      setDisconnectError("No hay una cuenta de Mettal conectada.");
-      return;
-    }
+    if (disconnectBusy || !mettalLinked) return;
     setDisconnectError(null);
     setDisconnectBusy(true);
     try {
@@ -336,15 +334,15 @@ export function MenuSheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative z-10 flex min-h-dvh w-full max-w-md flex-col overflow-y-auto border border-line bg-surface-raised px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] transition-transform duration-[250ms] ease-out motion-reduce:transform-none motion-reduce:transition-none ${
+        className={`relative z-10 flex min-h-dvh w-full min-w-0 max-w-md flex-col overflow-x-hidden overflow-y-auto border border-line bg-surface-raised px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] transition-transform duration-[250ms] ease-out motion-reduce:transform-none motion-reduce:transition-none ${
           visible ? "translate-y-0" : "translate-y-full"
         }`}
       >
         {view !== "menu" ? (
           <button
             type="button"
-            aria-label="Cerrar"
-            onClick={onClose}
+            aria-label={view === "advanced" ? "Volver" : "Cerrar"}
+            onClick={view === "advanced" ? () => setView("menu") : onClose}
             className="absolute right-2 top-[max(0.15rem,env(safe-area-inset-top))] z-20 flex h-18 w-18 items-center justify-center text-ink"
           >
             <span className="text-[2rem] leading-none">×</span>
@@ -483,13 +481,19 @@ export function MenuSheet({
             <ul className="mt-4 divide-y divide-line">
               <MenuItem
                 icon="unlink"
-                label="Disconnect Mettal.io account"
-                hint="Quita la API key para registrar otra."
+                label="Desconectar tu cuenta de Mettal.io"
+                hint="Remover la clave API asociada"
                 onClick={() => {
                   setDisconnectError(null);
                   setDisconnected(false);
                   setView("disconnect");
                 }}
+              />
+              <MenuItem
+                icon="link"
+                label="Conectar tu cuenta de Mettal.io"
+                hint="Escanea el código QR de tu clave API."
+                onClick={() => onConnectMettal?.()}
               />
             </ul>
             <button
@@ -506,7 +510,7 @@ export function MenuSheet({
             <div className="flex items-center gap-2.5 pr-20">
               <MenuGlyph kind="unlink" className="h-8 w-8 shrink-0 text-accent-soft" />
               <p className="text-xl font-semibold text-ink">
-                Disconnect Mettal.io account
+                Desconectar tu cuenta de Mettal.io
               </p>
             </div>
             <p className="mt-4 text-sm leading-6 text-ink-muted">
@@ -522,6 +526,10 @@ export function MenuSheet({
               <p className="mt-4 text-sm text-accent">
                 API key eliminada. Puedes registrar otra cuando la necesites.
               </p>
+            ) : !mettalLinked ? (
+              <p className="mt-4 text-sm text-ink" role="status">
+                No hay una cuenta de Mettal conectada.
+              </p>
             ) : disconnectBusy ? (
               <p className="mt-4 text-sm text-ink-muted">
                 {mockBiometrics ? "Desconectando…" : "Confirma tu biometría…"}
@@ -529,8 +537,9 @@ export function MenuSheet({
             ) : null}
             <button
               type="button"
+              disabled={!mettalLinked}
               onClick={() => void handleDisconnectMettal()}
-              className="mt-6 min-h-14 w-full rounded-2xl bg-accent px-5 font-semibold text-surface transition active:scale-[0.98]"
+              className="mt-6 min-h-14 w-full rounded-2xl bg-accent px-5 font-semibold text-surface transition active:scale-[0.98] disabled:opacity-50"
             >
               Desconectar
             </button>
@@ -847,7 +856,7 @@ function MenuItem({
   );
 }
 
-type MenuIcon = "account" | "clock" | "safe" | "gas" | "info" | "options" | "unlink";
+type MenuIcon = "account" | "clock" | "safe" | "gas" | "info" | "options" | "unlink" | "link";
 
 function MenuGlyph({ kind, className }: { kind: MenuIcon; className?: string }) {
   const common = className ?? "mt-0.5 h-6 w-6 shrink-0 text-accent-soft";
@@ -933,6 +942,24 @@ function MenuGlyph({ kind, className }: { kind: MenuIcon; className?: string }) 
         />
         <circle cx="12" cy="11" r="2.4" fill="currentColor" />
         <circle cx="20" cy="21" r="2.4" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (kind === "link") {
+    return (
+      <svg className={common} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <path
+          d="M13 19.5 11.2 21.3a4 4 0 0 1-5.7-5.7L8.3 12.8"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M19 12.5 20.8 10.7a4 4 0 0 1 5.7 5.7L23.7 19.2"
+          stroke="currentColor"
+          strokeWidth="2.25"
+          strokeLinecap="round"
+        />
       </svg>
     );
   }
